@@ -5,7 +5,7 @@ DOMAIN = "prometheus_sensor"
 PLATFORMS = ["binary_sensor", "sensor"]
 
 # Match the default scrape_interval in Prometheus
-SCAN_INTERVAL: Final = timedelta(seconds=15)
+DEFAULT_SCAN_INTERVAL: Final = timedelta(seconds=15)
 
 DEFAULT_URL: Final = "http://localhost:9090"
 

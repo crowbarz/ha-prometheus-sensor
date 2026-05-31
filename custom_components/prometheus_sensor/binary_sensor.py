@@ -17,6 +17,7 @@ from homeassistant.const import (
     CONF_UNIQUE_ID,
     CONF_URL,
     CONF_VALUE_TEMPLATE,
+    CONF_SCAN_INTERVAL,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
@@ -36,7 +37,7 @@ from .const import (
     CONF_HEADERS,
     CONF_QUERIES,
     DEFAULT_URL,
-    SCAN_INTERVAL as SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
 )
 
 _QUERY_SCHEMA: Final = vol.Schema(
@@ -46,6 +47,7 @@ _QUERY_SCHEMA: Final = vol.Schema(
         vol.Required(CONF_EXPR): cv.string,
         vol.Optional(CONF_VALUE_TEMPLATE): cv.template,
         vol.Optional(CONF_DEVICE_CLASS): vol.Coerce(BinarySensorDeviceClass),
+        vol.Optional(CONF_SCAN_INTERVAL): cv.positive_int,
     }
 )
 
@@ -57,6 +59,7 @@ PLATFORM_SCHEMA: Final = BINARY_SENSOR_PLATFORM_SCHEMA.extend(
     }
 )
 
+SCAN_INTERVAL = DEFAULT_SCAN_INTERVAL
 
 async def async_setup_platform(
     hass: HomeAssistant,
@@ -65,10 +68,12 @@ async def async_setup_platform(
     discovery_info: DiscoveryInfoType | None = None,
 ):
     """Set up the sensor platform."""
+    global SCAN_INTERVAL
     session = async_get_clientsession(hass)
     url = config[CONF_URL]
     headers = config.get(CONF_HEADERS)
     prometheus = Prometheus(url, session, headers)
+    SCAN_INTERVAL = config.get(CONF_SCAN_INTERVAL)
 
     async_add_entities(
         new_entities=[

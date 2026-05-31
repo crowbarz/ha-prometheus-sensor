@@ -64,6 +64,7 @@ query is represented as one entity in Home Assistant.
 [State class]: https://developers.home-assistant.io/docs/core/entity/sensor/#available-state-classes
 [Template]: https://www.home-assistant.io/docs/configuration/templating/
 [Unique ID]: https://www.home-assistant.io/faq/unique_id/
+[Scan interval]: https://developers.home-assistant.io/docs/integration_fetching_data/#separate-polling-for-each-individual-entity
 
 ### Binary Sensor
 
@@ -74,6 +75,7 @@ query is represented as one entity in Home Assistant.
 | expr                | string | required | [PromQL] expression            |
 | value_template      | string | optional | [Template]                     |
 | device_class        | string | optional | [Device class (binary sensor)] |
+| scan_interval       | int    | optional | [Scan interval]                |
 
 The binary sensor uses a naive `bool()` cast on the value or, if configured, the
 result of the template expression. This means that the sensor will be off, when
@@ -89,6 +91,7 @@ the query returns `0` or `0.0` and on in every other case.
 | unit_of_measurement | string | optional | Unit of the measurement |
 | device_class        | string | optional | [Device class (sensor)] |
 | state_class         | string | optional | [State class]           |
+| scan_interval       | int    | optional | [Scan interval]         |
 
 ## Example usage
 
