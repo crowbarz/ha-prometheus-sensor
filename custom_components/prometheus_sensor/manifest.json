@@ -1,7 +1,7 @@
 {
   "domain": "prometheus_sensor",
   "name": "Prometheus Sensor",
-  "codeowners": ["@mweinelt"],
+  "codeowners": ["@mweinelt", "@crowbarz"],
   "documentation": "https://github.com/mweinelt/ha-prometheus-sensor",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/mweinelt/ha-prometheus-sensor/issues",
