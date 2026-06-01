@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING, Final, Optional
 from urllib.parse import urljoin
@@ -10,6 +11,7 @@ import aiohttp
 
 from homeassistant.const import STATE_PROBLEM, STATE_UNKNOWN
 from homeassistant.helpers.reload import async_setup_reload_service
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -82,3 +84,28 @@ class Prometheus:
         _LOGGER.debug("Expression '%s' yields result %f", expr, value)
 
         return QueryResult(value)
+
+
+class PrometheusCoordinator(DataUpdateCoordinator):
+    """Coordinator for Prometheus API Requests."""
+
+    def __init__(self, hass, config_entry, prometheus: Prometheus, scan_interval: timedelta):
+        """Initialize my coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="My sensor",
+            config_entry=config_entry,
+            update_interval=scan_interval,
+            always_update=False,
+        )
+        self._prometheus = prometheus
+        self.data = {}
+
+    def register_query(self, expression: str):
+        """Register a query."""
+        self.data.setdefault(expression, QueryResult(error=STATE_UNKNOWN))
+
+    async def _async_update_data(self):
+        """Execute all PromQL queries."""
+        return { exp: await self._prometheus.query(exp) for exp in self.data.keys() }

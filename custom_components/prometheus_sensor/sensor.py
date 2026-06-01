@@ -19,11 +19,13 @@ from homeassistant.const import (
     CONF_UNIQUE_ID,
     CONF_UNIT_OF_MEASUREMENT,
     CONF_URL,
+    CONF_SCAN_INTERVAL,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import Prometheus
+from . import Prometheus, PrometheusCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -37,7 +39,7 @@ from .const import (
     CONF_HEADERS,
     CONF_QUERIES,
     DEFAULT_URL,
-    SCAN_INTERVAL as SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
 )
 
 _QUERY_SCHEMA: Final = vol.Schema(
@@ -56,6 +58,7 @@ PLATFORM_SCHEMA: Final = SENSOR_PLATFORM_SCHEMA.extend(
         vol.Optional(CONF_URL, default=DEFAULT_URL): cv.string,
         vol.Optional(CONF_HEADERS): vol.Schema({cv.string: cv.string}),
         vol.Required(CONF_QUERIES): [_QUERY_SCHEMA],
+        vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): cv.time_period,
     }
 )
 
@@ -70,12 +73,14 @@ async def async_setup_platform(
     session = async_get_clientsession(hass)
     url = config[CONF_URL]
     headers = config.get(CONF_HEADERS)
+    scan_interval = config[CONF_SCAN_INTERVAL]
     prometheus = Prometheus(url, session, headers)
+    coordinator = PrometheusCoordinator(hass, None, prometheus, scan_interval)
 
     async_add_entities(
         new_entities=[
             PrometheusSensor(
-                prometheus=prometheus,
+                coordinator=coordinator,
                 expression=query[CONF_EXPR],
                 unique_id=query.get(CONF_UNIQUE_ID),
                 device_name=query[CONF_NAME],
@@ -89,13 +94,13 @@ async def async_setup_platform(
     )
 
 
-class PrometheusSensor(SensorEntity):
+class PrometheusSensor(CoordinatorEntity, SensorEntity):
     """Sensor entity representing the result of a PromQL expression."""
 
     def __init__(
         self,
         *,
-        prometheus: Prometheus,
+        coordinator: PrometheusCoordinator,
         expression: str,
         unique_id: str | None,
         device_name: str,
@@ -104,8 +109,8 @@ class PrometheusSensor(SensorEntity):
         unit_of_measurement: str | None,
     ) -> None:
         """Initialize the sensor."""
-        self._prometheus: Prometheus = prometheus
-        self._expression = expression
+        super().__init__(coordinator, context=expression)
+        coordinator.register_query(expression)
 
         self._attr_device_class = device_class
         self._attr_name = device_name
@@ -113,8 +118,10 @@ class PrometheusSensor(SensorEntity):
         self._attr_state_class = state_class
         self._attr_unique_id = unique_id
 
-    async def async_update(self) -> None:
-        """Update state by executing query."""
-        result: QueryResult = await self._prometheus.query(self._expression)
+    def _handle_coordinator_update(self) -> None:
+        """Update state from coordinator."""
+        result: QueryResult = self.coordinator.data[self.coordinator_context]
         self._attr_available = result.error is None
         self._attr_native_value = result.value
+
+        self.async_write_ha_state()

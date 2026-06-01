@@ -17,11 +17,13 @@ from homeassistant.const import (
     CONF_UNIQUE_ID,
     CONF_URL,
     CONF_VALUE_TEMPLATE,
+    CONF_SCAN_INTERVAL,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import Prometheus
+from . import Prometheus, PrometheusCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -36,7 +38,7 @@ from .const import (
     CONF_HEADERS,
     CONF_QUERIES,
     DEFAULT_URL,
-    SCAN_INTERVAL as SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
 )
 
 _QUERY_SCHEMA: Final = vol.Schema(
@@ -54,6 +56,7 @@ PLATFORM_SCHEMA: Final = BINARY_SENSOR_PLATFORM_SCHEMA.extend(
         vol.Optional(CONF_URL, default=DEFAULT_URL): cv.string,
         vol.Optional(CONF_HEADERS): vol.Schema({cv.string: cv.string}),
         vol.Required(CONF_QUERIES): [_QUERY_SCHEMA],
+        vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): cv.time_period,
     }
 )
 
@@ -68,12 +71,14 @@ async def async_setup_platform(
     session = async_get_clientsession(hass)
     url = config[CONF_URL]
     headers = config.get(CONF_HEADERS)
+    scan_interval = config[CONF_SCAN_INTERVAL]
     prometheus = Prometheus(url, session, headers)
+    coordinator = PrometheusCoordinator(hass, None, prometheus, scan_interval)
 
     async_add_entities(
         new_entities=[
             PrometheusBinarySensor(
-                prometheus=prometheus,
+                coordinator=coordinator,
                 unique_id=query.get(CONF_UNIQUE_ID),
                 device_name=query[CONF_NAME],
                 expression=query[CONF_EXPR],
@@ -86,13 +91,13 @@ async def async_setup_platform(
     )
 
 
-class PrometheusBinarySensor(BinarySensorEntity):
+class PrometheusBinarySensor(CoordinatorEntity, BinarySensorEntity):
     """Sensor entity representing the result of a PromQL expression."""
 
     def __init__(
         self,
         *,
-        prometheus: Prometheus,
+        coordinator: PrometheusCoordinator,
         unique_id: str | None,
         device_name: str,
         expression: str,
@@ -100,17 +105,17 @@ class PrometheusBinarySensor(BinarySensorEntity):
         device_class: BinarySensorDeviceClass | None,
     ) -> None:
         """Initialize the sensor."""
-        self._prometheus: Prometheus = prometheus
-        self._expression = expression
+        super().__init__(coordinator, context=expression)
+        coordinator.register_query(expression)
         self._value_template = value_template
 
         self._attr_device_class = device_class
         self._attr_name = device_name
         self._attr_unique_id = unique_id
 
-    async def async_update(self) -> None:
-        """Update state by executing query."""
-        result: QueryResult = await self._prometheus.query(self._expression)
+    def _handle_coordinator_update(self) -> None:
+        """Update state from coordinator."""
+        result: QueryResult = self.coordinator.data[self.coordinator_context]
         self._attr_available = result.error is None
 
         # Nuke value if sensor becomes unavailable
@@ -131,3 +136,5 @@ class PrometheusBinarySensor(BinarySensorEntity):
                 self._attr_is_on = bool(render_result)
             else:
                 self._attr_is_on = None
+
+        self.async_write_ha_state()
