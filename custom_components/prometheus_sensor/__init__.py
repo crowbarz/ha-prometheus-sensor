@@ -10,6 +10,8 @@ from urllib.parse import urljoin
 import aiohttp
 
 from homeassistant.const import STATE_PROBLEM, STATE_UNKNOWN
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.reload import async_setup_reload_service
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
@@ -89,17 +91,25 @@ class Prometheus:
 class PrometheusCoordinator(DataUpdateCoordinator):
     """Coordinator for Prometheus API Requests."""
 
-    def __init__(self, hass, config_entry, prometheus: Prometheus, scan_interval: timedelta):
-        """Initialize my coordinator."""
+    def __init__(
+        self,
+        hass,
+        config_entry: ConfigEntry,
+        url: str,
+        headers: str,
+        scan_interval: timedelta,
+    ):
+        """Initialize Prometheus coordinator."""
         super().__init__(
             hass,
             _LOGGER,
-            name="My sensor",
+            name=config_entry.title if config_entry else DOMAIN,
             config_entry=config_entry,
             update_interval=scan_interval,
             always_update=False,
         )
-        self._prometheus = prometheus
+        session = async_get_clientsession(hass)
+        self._prometheus = Prometheus(url, session, headers)
         self.data = {}
 
     def register_query(self, expression: str):

@@ -25,7 +25,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import Prometheus, PrometheusCoordinator
+from . import PrometheusCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -70,12 +70,13 @@ async def async_setup_platform(
     discovery_info: DiscoveryInfoType | None = None,
 ):
     """Set up the sensor platform."""
-    session = async_get_clientsession(hass)
-    url = config[CONF_URL]
-    headers = config.get(CONF_HEADERS)
-    scan_interval = config[CONF_SCAN_INTERVAL]
-    prometheus = Prometheus(url, session, headers)
-    coordinator = PrometheusCoordinator(hass, None, prometheus, scan_interval)
+    coordinator = PrometheusCoordinator(
+        hass=hass,
+        config_entry=None,
+        url=config[CONF_URL],
+        headers=config.get(CONF_HEADERS),
+        scan_interval=config[CONF_SCAN_INTERVAL],
+    )
 
     async_add_entities(
         new_entities=[
